@@ -33,6 +33,9 @@ if(BUILD_TESTING)
 
     add_executable(nox_process_tests tests/process_tests.cpp)
     target_link_libraries(nox_process_tests PRIVATE nox_core_test)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+        target_link_libraries(nox_process_tests PRIVATE stdc++fs)
+    endif()
     target_compile_definitions(nox_process_tests PRIVATE
         NOX_ENABLE_PROCESS_TEST_HOOKS
         NOX_TEST_HELPER_PATH=\"$<TARGET_FILE:nox_process_helper>\")
