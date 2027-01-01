@@ -2,20 +2,22 @@
 
 **NOX** is a native process execution and orchestration engine for Unix-like systems.
 
-The initial target is a small, reliable C++20 foundation for Linux and FreeBSD.
+The initial target is a small, reliable C++20 foundation for Linux and BSD systems.
 
 ## Goals
 
 - Execute processes directly through argv by default (no implicit shell).
-- Make shell execution an explicit choice.
-- Capture stdin, stdout, and stderr independently.
-- Group executions into inspectable sessions.
+- Capture stdout and stderr independently without pipe deadlocks.
+- Produce machine-readable JSON execution reports.
+- Group executions into inspectable sessions in a later milestone.
 - Support sequential execution by default and bounded parallel execution when dependencies permit.
-- Keep temporary session data separate from explicitly exported archives.
+- Keep optional integrations, including a future Hamon backend, separate from the standalone runtime.
 
-## First milestone
+## Current milestone: process capture and reports
 
-The first increment implements one native process using `posix_spawnp`, waits for completion, and reports its PID, elapsed time, exit code, or terminating signal. Stream capture, session storage, workflow parsing, scheduling, and TUI are deliberately deferred.
+NOX launches one process with `posix_spawnp`, captures stdout and stderr concurrently, waits for completion, and records the result. The report includes the command, arguments, platform, architecture, process ID, termination status, duration, and captured output.
+
+The current capture implementation buffers output in memory until the process exits. Streaming and bounded output storage are future work.
 
 ## Build
 
@@ -29,12 +31,19 @@ ctest --test-dir build --output-on-failure
 
 ## Usage
 
+Run a command directly:
+
 ```sh
 ./build/nox run -- /usr/bin/uname -a
-./build/nox run -- /usr/bin/cmake --version
 ```
 
-The command after `--` is executed directly. No shell expansion, pipes, redirections, or command chaining are performed.
+Write an execution report:
+
+```sh
+./build/nox run --report reports/build.json -- /usr/bin/cmake --build build
+```
+
+The command after `--` is executed directly. No shell expansion, pipes, redirections, or command chaining are performed. The child process inherits stdin; stdout and stderr are captured and replayed to the terminal when it finishes.
 
 ## Principles
 
