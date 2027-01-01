@@ -34,7 +34,7 @@ GCC and Clang builds enable `-Wall`, `-Wextra`, and `-Wpedantic` without treatin
 
 ## CI coverage
 
-GitHub Actions runs the build and CTest suite on hosted Ubuntu and macOS runners. FreeBSD is covered by a separate FreeBSD 15 virtual machine using `vmactions/freebsd-vm`, not by a native GitHub-hosted FreeBSD runner. Other BSD variants are not currently covered. A platform is validated for a change only when its corresponding CI job completes successfully; a local run validates only the system on which it was executed.
+GitHub Actions runs the build and CTest suite on hosted Ubuntu and macOS runners, and in separate virtual machines for FreeBSD 15, OpenBSD, NetBSD, and DragonFly BSD using `vmactions`. These BSD jobs run on an Ubuntu host; GitHub does not provide native hosted BSD runners. The workflows are configured coverage, not a claim that every platform has passed: a platform is validated for a change only when its corresponding CI job completes successfully. A local run validates only the system on which it was executed. Windows and other BSD variants are not currently covered.
 
 ## Usage
 

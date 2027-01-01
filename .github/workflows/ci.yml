@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6.0.3
       - name: Verify toolchain
         run: |
           cmake --version
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6.0.3
       - name: Build and test in FreeBSD 15
         uses: vmactions/freebsd-vm@v1
         with:
@@ -48,5 +48,59 @@ jobs:
             cmake --version
             c++ --version
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+            cmake --build build --parallel 2
+            ctest --test-dir build --output-on-failure
+
+  openbsd:
+    name: Build and test (OpenBSD VM)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.3
+      - name: Build and test in OpenBSD
+        uses: vmactions/openbsd-vm@v1
+        with:
+          prepare: pkg_add cmake
+          run: |
+            uname -a
+            cmake --version
+            c++ --version
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+            cmake --build build --parallel 2
+            ctest --test-dir build --output-on-failure
+
+  netbsd:
+    name: Build and test (NetBSD VM)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.3
+      - name: Build and test in NetBSD
+        uses: vmactions/netbsd-vm@v1
+        with:
+          prepare: pkg_add cmake
+          run: |
+            uname -a
+            cmake --version
+            c++ --version
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+            cmake --build build --parallel 2
+            ctest --test-dir build --output-on-failure
+
+  dragonflybsd:
+    name: Build and test (DragonFly BSD VM)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.3
+      - name: Build and test in DragonFly BSD
+        uses: vmactions/dragonflybsd-vm@v1
+        with:
+          prepare: pkg install -y cmake
+          run: |
+            uname -a
+            cmake --version
+            c++ --version
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
             cmake --build build --parallel 2
             ctest --test-dir build --output-on-failure
