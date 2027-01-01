@@ -24,6 +24,8 @@ On OpenBSD, `posix_spawnp` reports errors after creating the child (including an
 
 The capture limit can be adjusted by library callers through `ProcessSpec::max_capture_bytes_per_stream`. The CLI currently uses the safe default.
 
+Once NOX detects that the launched process has exited, it drains its pipes for up to 200 ms. If a descendant keeps a pipe open, NOX closes it and marks that stream's capture as incomplete (`standard_output_incomplete` / `standard_error_incomplete` in the library, `stdout_incomplete` / `stderr_incomplete` in reports). Byte counts describe only the data actually read. The CLI also emits a warning. NOX does not terminate or supervise descendants, and this limit is not a timeout for a process that is still running.
+
 ## Build
 
 Requirements: CMake 3.20+, a C++20 compiler, and a POSIX platform.

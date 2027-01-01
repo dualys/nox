@@ -32,6 +32,8 @@ struct ProcessResult {
     std::uint64_t standard_error_bytes{0};
     bool standard_output_truncated{false};
     bool standard_error_truncated{false};
+    bool standard_output_incomplete{false};
+    bool standard_error_incomplete{false};
 };
 
 class ProcessError : public std::runtime_error {

@@ -71,7 +71,12 @@ void check_error(int error, const char* operation) {
 
 void close_fd(int& fd) noexcept {
     if (fd >= 0) {
+#if defined(__linux__)
+        // Linux releases the descriptor even when close reports EINTR.
+        (void)::close(fd);
+#else
         while (::close(fd) == -1 && errno == EINTR) {}
+#endif
         fd = -1;
     }
 }
@@ -87,11 +92,22 @@ void create_pipe(int pipe_fds[2], const char* stage) {
         errno = injected;
         throw_error(errno, stage);
     }
+#if defined(__linux__)
+    if (::pipe2(pipe_fds, O_CLOEXEC) == -1) throw_error(errno, stage);
+#else
     if (::pipe(pipe_fds) == -1) throw_error(errno, stage);
+    for (int fd : {pipe_fds[0], pipe_fds[1]}) {
+        if (::fcntl(fd, F_SETFD, FD_CLOEXEC) == -1) {
+            const int saved = errno;
+            close_pipe(pipe_fds);
+            throw_error(saved, "fcntl pipe descriptor");
+        }
+    }
+#endif
 
     for (int index = 0; index < 2; ++index) {
         if (pipe_fds[index] >= STDERR_FILENO + 1) continue;
-        const int moved = ::fcntl(pipe_fds[index], F_DUPFD, STDERR_FILENO + 1);
+        const int moved = ::fcntl(pipe_fds[index], F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
         if (moved == -1) {
             const int saved = errno;
             close_pipe(pipe_fds);
@@ -129,6 +145,15 @@ void append_from_fd(int& fd, std::string& destination, std::uint64_t& total_byte
 
 ProcessResult Process::run(const ProcessSpec& spec) {
     if (spec.executable.empty()) throw ProcessError("executable must not be empty", "validate");
+
+    std::vector<std::string> storage;
+    storage.reserve(spec.arguments.size() + 1);
+    storage.push_back(spec.executable);
+    for (const auto& arg : spec.arguments) storage.push_back(arg);
+    std::vector<char*> argv;
+    argv.reserve(storage.size() + 1);
+    for (auto& arg : storage) argv.push_back(arg.data());
+    argv.push_back(nullptr);
 
     int out_pipe[2]{-1, -1};
     int err_pipe[2]{-1, -1};
@@ -189,15 +214,6 @@ ProcessResult Process::run(const ProcessSpec& spec) {
         check_error(error, action_operation);
     }
 
-    std::vector<std::string> storage;
-    storage.reserve(spec.arguments.size() + 1);
-    storage.push_back(spec.executable);
-    for (const auto& arg : spec.arguments) storage.push_back(arg);
-    std::vector<char*> argv;
-    argv.reserve(storage.size() + 1);
-    for (auto& arg : storage) argv.push_back(arg.data());
-    argv.push_back(nullptr);
-
     pid_t pid = -1;
     const auto started = std::chrono::steady_clock::now();
     error = injected_error(detail::ProcessFailurePoint::spawn);
@@ -227,17 +243,49 @@ ProcessResult Process::run(const ProcessSpec& spec) {
 
     ProcessResult result;
     result.process_id = static_cast<int>(pid);
+    int status = 0;
+    bool child_owned = true;
+    bool child_exited = false;
+    std::chrono::steady_clock::time_point drain_deadline;
+    constexpr auto poll_interval = std::chrono::milliseconds(50);
+    constexpr auto drain_grace = std::chrono::milliseconds(200);
     try {
-        while (out_pipe[0] >= 0 || err_pipe[0] >= 0) {
+        while (!child_exited || out_pipe[0] >= 0 || err_pipe[0] >= 0) {
+            if (!child_exited) {
+                const int injected = injected_error(detail::ProcessFailurePoint::waitpid);
+                const int options = out_pipe[0] >= 0 || err_pipe[0] >= 0 ? WNOHANG : 0;
+                const pid_t waited = injected != 0
+                    ? (errno = injected, -1) : ::waitpid(pid, &status, options);
+                if (waited == pid) {
+                    child_exited = true;
+                    child_owned = false;
+                    drain_deadline = std::chrono::steady_clock::now() + drain_grace;
+                } else if (waited == -1 && errno != EINTR) {
+                    if (errno == ECHILD) child_owned = false;
+                    throw_error(errno, "waitpid");
+                }
+            }
+            if (out_pipe[0] < 0 && err_pipe[0] < 0) continue;
+            if (child_exited && std::chrono::steady_clock::now() >= drain_deadline) {
+                result.standard_output_incomplete = out_pipe[0] >= 0;
+                result.standard_error_incomplete = err_pipe[0] >= 0;
+                cleanup_pipes();
+                break;
+            }
+
             pollfd descriptors[2]{
                 {out_pipe[0], static_cast<short>(POLLIN | POLLHUP), 0},
                 {err_pipe[0], static_cast<short>(POLLIN | POLLHUP), 0}
             };
-            const int ready = ::poll(descriptors, 2, -1);
+            const int injected = injected_error(detail::ProcessFailurePoint::poll);
+            const int ready = injected != 0 ? (errno = injected, -1)
+                                            : ::poll(descriptors, 2, static_cast<int>(poll_interval.count()));
             if (ready == -1) {
                 if (errno == EINTR) continue;
                 throw_error(errno, "poll");
             }
+            if ((descriptors[0].revents & POLLNVAL) || (descriptors[1].revents & POLLNVAL))
+                throw_error(EBADF, "poll");
             if (out_pipe[0] >= 0 && descriptors[0].revents != 0)
                 append_from_fd(out_pipe[0], result.standard_output,
                                result.standard_output_bytes, result.standard_output_truncated,
@@ -248,28 +296,13 @@ ProcessResult Process::run(const ProcessSpec& spec) {
                                spec.max_capture_bytes_per_stream);
         }
     } catch (...) {
-        (void)::kill(pid, SIGKILL);
-        int ignored = 0;
-        while (::waitpid(pid, &ignored, 0) == -1 && errno == EINTR) {}
         cleanup_pipes();
-        throw;
-    }
-
-    int status = 0;
-    for (;;) {
-        const int injected = injected_error(detail::ProcessFailurePoint::waitpid);
-        pid_t waited;
-        if (injected != 0) {
+        if (child_owned) {
+            (void)::kill(pid, SIGKILL);
             int ignored = 0;
             while (::waitpid(pid, &ignored, 0) == -1 && errno == EINTR) {}
-            errno = injected;
-            waited = -1;
-        } else {
-            waited = ::waitpid(pid, &status, 0);
         }
-        if (waited == pid) break;
-        if (waited == -1 && errno == EINTR) continue;
-        if (waited == -1) throw_error(errno, "waitpid");
+        throw;
     }
 
     result.elapsed = std::chrono::steady_clock::now() - started;
