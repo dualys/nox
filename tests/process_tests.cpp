@@ -15,6 +15,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
 
 namespace {
 const std::string helper_path = NOX_TEST_HELPER_PATH;
@@ -182,6 +185,8 @@ void test_output_capture_and_byte_counts() {
     require(empty.standard_output.empty() && empty.standard_error.empty(), "silent child should have empty streams");
     require(empty.standard_output_bytes == 0 && empty.standard_error_bytes == 0,
             "silent child should report zero bytes");
+    require(!empty.standard_output_incomplete && !empty.standard_error_incomplete,
+            "normally closed streams should have complete captures");
 
     const auto stdout_only = nox::Process::run(helper({"stdout", "only-out"}));
     require(stdout_only.standard_output == "only-out", "stdout-only output should be captured");
@@ -346,12 +351,72 @@ void test_error_context_and_partial_pipe_cleanup() {
                           "posix_spawn_file_actions_adddup2");
     expect_injected_error(nox::detail::ProcessFailurePoint::spawn, 1, EAGAIN, "spawn");
     expect_injected_error(nox::detail::ProcessFailurePoint::fcntl, 1, EIO, "configure_descriptors");
+    expect_injected_error(nox::detail::ProcessFailurePoint::fcntl, 2, EIO, "configure_descriptors");
+    expect_injected_error(nox::detail::ProcessFailurePoint::poll, 1, EIO, "poll");
     expect_injected_error(nox::detail::ProcessFailurePoint::read, 1, EIO, "read");
     require(open_descriptor_count() == before, "error paths should close all pipe descriptors");
+    int status = 0;
+    require(::waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD,
+            "error paths should reap their direct children");
 }
 
 void test_wait_error_context() {
     expect_injected_error(nox::detail::ProcessFailurePoint::waitpid, 1, EIO, "waitpid");
+}
+
+void test_interrupted_calls_and_closed_streams() {
+    for (const auto point : {nox::detail::ProcessFailurePoint::poll,
+                             nox::detail::ProcessFailurePoint::read,
+                             nox::detail::ProcessFailurePoint::waitpid}) {
+        nox::detail::fail_on_call(point, 1, EINTR);
+        const auto result = nox::Process::run(helper({"stdout", "retry"}));
+        nox::detail::clear_failure();
+        require(result.exit_code == 0 && result.standard_output == "retry",
+                "interrupted calls should be retried");
+    }
+
+    const auto started = std::chrono::steady_clock::now();
+    const auto result = nox::Process::run(helper({"close-streams"}));
+    require(std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(200),
+            "closed pipes should not stop waiting for the direct child");
+    require(result.exit_code == 17 && !result.standard_output_incomplete &&
+            !result.standard_error_incomplete, "closed pipes should not change the exit status");
+}
+
+void test_descendant_inherits_pipe() {
+#if defined(__linux__)
+    require(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0, "could not enable child subreaper");
+#endif
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        const char* stream = scenario == 0 ? "stdout" : "stderr";
+        const auto before = open_descriptor_count();
+        const auto started = std::chrono::steady_clock::now();
+        auto spec = helper({"inherited-pipe", stream});
+        if (scenario == 2) spec.arguments.push_back("busy");
+        const auto result = nox::Process::run(spec);
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+#if defined(__linux__)
+        const pid_t descendant = static_cast<pid_t>(std::stoi(result.standard_output));
+        int status = 0;
+        pid_t waited;
+        do {
+            waited = ::waitpid(descendant, &status, 0);
+        } while (waited == -1 && errno == EINTR);
+        require(waited == descendant, "descendant should be reaped by the test");
+#endif
+        require(elapsed < std::chrono::milliseconds(1500),
+                "descendant holding a pipe should not delay completion");
+        require(result.termination == nox::ProcessTermination::exited && result.exit_code == 23,
+                "direct child status should be preserved");
+        require(result.standard_error.rfind("parent-error", 0) == 0, "direct child output should be captured");
+        require(result.standard_output_incomplete == (scenario == 0) &&
+                result.standard_error_incomplete == (scenario != 0),
+                "only the inherited pipe should be marked incomplete");
+        require(open_descriptor_count() == before, "inherited pipe should not leak descriptors");
+    }
+#if defined(__linux__)
+    require(::prctl(PR_SET_CHILD_SUBREAPER, 0) == 0, "could not disable child subreaper");
+#endif
 }
 }
 
@@ -366,6 +431,8 @@ int main() {
         run_case("standard descriptors and descriptor cleanup", test_standard_descriptor_closures_and_no_leaks);
         run_case("system error context and partial cleanup", test_error_context_and_partial_pipe_cleanup);
         run_case("wait error context", test_wait_error_context);
+        run_case("interrupted calls and closed streams", test_interrupted_calls_and_closed_streams);
+        run_case("descendant inherits a pipe", test_descendant_inherits_pipe);
         std::cout << "All NOX process tests passed.\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {

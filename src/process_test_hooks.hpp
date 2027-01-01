@@ -10,6 +10,7 @@ enum class ProcessFailurePoint {
     file_actions_adddup2,
     spawn,
     fcntl,
+    poll,
     read,
     waitpid
 };

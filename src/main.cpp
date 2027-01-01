@@ -125,6 +125,8 @@ bool write_report(const std::string& path, const nox::ProcessSpec& spec,
          << "  \"stderr_bytes\": " << result.standard_error_bytes << ",\n"
          << "  \"stdout_truncated\": " << (result.standard_output_truncated ? "true" : "false") << ",\n"
          << "  \"stderr_truncated\": " << (result.standard_error_truncated ? "true" : "false") << ",\n"
+         << "  \"stdout_incomplete\": " << (result.standard_output_incomplete ? "true" : "false") << ",\n"
+         << "  \"stderr_incomplete\": " << (result.standard_error_incomplete ? "true" : "false") << ",\n"
          << "  \"stdout\": " << json_string(result.standard_output) << ",\n"
          << "  \"stderr\": " << json_string(result.standard_error) << "\n"
          << "}\n";
@@ -173,6 +175,8 @@ bool write_error_report(const std::string& path, const nox::ProcessSpec& spec,
          << "  \"stderr_bytes\": 0,\n"
          << "  \"stdout_truncated\": false,\n"
          << "  \"stderr_truncated\": false,\n"
+         << "  \"stdout_incomplete\": false,\n"
+         << "  \"stderr_incomplete\": false,\n"
          << "  \"stdout\": \"\",\n"
          << "  \"stderr\": \"\",\n"
          << "  \"error\": {\n"
@@ -221,6 +225,8 @@ int main(int argc, char* argv[]) {
         const auto result = nox::Process::run(spec);
         std::cout << result.standard_output;
         std::cerr << result.standard_error;
+        if (result.standard_output_incomplete || result.standard_error_incomplete)
+            std::cerr << "NOX: output capture incomplete (a pipe remained open after process exit)\n";
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(result.elapsed).count();
         std::cerr << "NOX: PID " << result.process_id << ", " << ms << " ms";
         int exit_status = EXIT_FAILURE;

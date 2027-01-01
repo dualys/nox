@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,10 +39,37 @@ int main(int argc, char** argv) {
     if (argc < 2) return 90;
     const std::string mode = argv[1];
     if (mode == "exit") return argc > 2 ? std::atoi(argv[2]) : 0;
+    if (mode == "close-streams") {
+        (void)::close(STDOUT_FILENO);
+        (void)::close(STDERR_FILENO);
+        (void)::usleep(300000);
+        return 17;
+    }
     if (mode == "signal") {
         const int signal_number = argc > 2 ? std::atoi(argv[2]) : 0;
         if (signal_number <= 0 || ::raise(signal_number) != 0) return 91;
         return 92;
+    }
+    if (mode == "inherited-pipe" && argc > 2) {
+        if (!write_all(STDERR_FILENO, "parent-error", 12)) return 102;
+        const pid_t child = ::fork();
+        if (child == -1) return 101;
+        if (child == 0) {
+            if (std::string(argv[2]) == "stdout") (void)::close(STDERR_FILENO);
+            else (void)::close(STDOUT_FILENO);
+            if (argc > 3 && std::string(argv[3]) == "busy") {
+                (void)::usleep(50000);
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                while (std::chrono::steady_clock::now() < deadline) {
+                    if (!write_repeated(STDERR_FILENO, 'e', 4096)) ::_exit(0);
+                }
+                ::_exit(0);
+            }
+            (void)::sleep(2);
+            ::_exit(0);
+        }
+        const std::string pid = std::to_string(child);
+        return write_all(STDOUT_FILENO, pid.data(), pid.size()) ? 23 : 102;
     }
     if (mode == "stdout" && argc > 2)
         return write_all(STDOUT_FILENO, argv[2], std::strlen(argv[2])) ? 0 : 93;
