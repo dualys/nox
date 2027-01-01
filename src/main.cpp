@@ -88,6 +88,15 @@ std::string utc_now() {
     return buffer;
 }
 
+void write_arguments(std::ofstream& file, const nox::ProcessSpec& spec) {
+    file << '"';
+    (void)file;
+    for (std::size_t i = 0; i < spec.arguments.size(); ++i) {
+        if (i != 0) file << ", ";
+        file << json_string(spec.arguments[i]);
+    }
+}
+
 bool write_report(const std::string& path, const nox::ProcessSpec& spec,
                   const nox::ProcessResult& result, const std::string& started_at) {
     std::ofstream file(path, std::ios::binary);
@@ -121,6 +130,10 @@ bool write_report(const std::string& path, const nox::ProcessSpec& spec,
     else file << "null";
     file << ",\n"
          << "  \"duration_ms\": " << duration << ",\n"
+         << "  \"stdout_bytes\": " << result.standard_output_bytes << ",\n"
+         << "  \"stderr_bytes\": " << result.standard_error_bytes << ",\n"
+         << "  \"stdout_truncated\": " << (result.standard_output_truncated ? "true" : "false") << ",\n"
+         << "  \"stderr_truncated\": " << (result.standard_error_truncated ? "true" : "false") << ",\n"
          << "  \"stdout\": " << json_string(result.standard_output) << ",\n"
          << "  \"stderr\": " << json_string(result.standard_error) << "\n"
          << "}\n";
@@ -165,6 +178,10 @@ bool write_error_report(const std::string& path, const nox::ProcessSpec& spec,
          << "  \"exit_code\": null,\n"
          << "  \"signal_number\": null,\n"
          << "  \"duration_ms\": 0,\n"
+         << "  \"stdout_bytes\": 0,\n"
+         << "  \"stderr_bytes\": 0,\n"
+         << "  \"stdout_truncated\": false,\n"
+         << "  \"stderr_truncated\": false,\n"
          << "  \"stdout\": \"\",\n"
          << "  \"stderr\": \"\",\n"
          << "  \"error\": {\n"

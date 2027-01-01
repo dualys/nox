@@ -1,7 +1,9 @@
 #include "nox/process.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <limits>
 #include <poll.h>
 #include <signal.h>
 #include <string>
@@ -28,11 +30,22 @@ void close_fd(int& fd) noexcept {
     }
 }
 
-void append_from_fd(int& fd, std::string& destination) {
+void append_from_fd(int& fd, std::string& destination, std::uint64_t& total_bytes,
+                    bool& truncated, std::size_t capture_limit) {
     char buffer[8192];
     const ssize_t count = ::read(fd, buffer, sizeof(buffer));
     if (count > 0) {
-        destination.append(buffer, static_cast<std::size_t>(count));
+        const auto amount = static_cast<std::size_t>(count);
+        if (total_bytes <= std::numeric_limits<std::uint64_t>::max() - amount)
+            total_bytes += amount;
+        else
+            total_bytes = std::numeric_limits<std::uint64_t>::max();
+
+        const std::size_t remaining = destination.size() < capture_limit
+            ? capture_limit - destination.size() : 0;
+        const std::size_t stored = std::min(amount, remaining);
+        destination.append(buffer, stored);
+        if (stored < amount) truncated = true;
     } else if (count == 0) {
         close_fd(fd);
     } else if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) {
@@ -114,8 +127,6 @@ ProcessResult Process::run(const ProcessSpec& spec) {
         throw ProcessError(std::string("posix_spawnp: ") + std::strerror(error), "spawn", error);
     }
 
-    // Nonblocking reads let poll drain stdout and stderr without deadlocking
-    // when either child pipe fills before the other one is written.
     for (int fd : {out_pipe[0], err_pipe[0]}) {
         const int flags = ::fcntl(fd, F_GETFL, 0);
         if (flags == -1 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
@@ -142,9 +153,13 @@ ProcessResult Process::run(const ProcessSpec& spec) {
                 throw ProcessError(std::string("poll: ") + std::strerror(errno));
             }
             if (out_pipe[0] >= 0 && descriptors[0].revents != 0)
-                append_from_fd(out_pipe[0], result.standard_output);
+                append_from_fd(out_pipe[0], result.standard_output,
+                               result.standard_output_bytes, result.standard_output_truncated,
+                               spec.max_capture_bytes_per_stream);
             if (err_pipe[0] >= 0 && descriptors[1].revents != 0)
-                append_from_fd(err_pipe[0], result.standard_error);
+                append_from_fd(err_pipe[0], result.standard_error,
+                               result.standard_error_bytes, result.standard_error_truncated,
+                               spec.max_capture_bytes_per_stream);
         }
     } catch (...) {
         (void)::kill(pid, SIGKILL);

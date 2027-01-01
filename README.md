@@ -8,16 +8,17 @@ The initial target is a small, reliable C++20 foundation for Linux and BSD syste
 
 - Execute processes directly through argv by default (no implicit shell).
 - Capture stdout and stderr independently without pipe deadlocks.
+- Bound in-memory output capture while continuing to drain child pipes.
 - Produce machine-readable JSON execution reports.
 - Group executions into inspectable sessions in a later milestone.
 - Support sequential execution by default and bounded parallel execution when dependencies permit.
 - Keep optional integrations, including a future Hamon backend, separate from the standalone runtime.
 
-## Current milestone: process capture and reports
+## Current milestone: bounded process capture and reports
 
-NOX launches one process with `posix_spawnp`, captures stdout and stderr concurrently, waits for completion, and records the result. The report includes the command, arguments, platform, architecture, process ID, termination status, duration, and captured output.
+NOX launches one process with `posix_spawnp`, captures stdout and stderr concurrently, waits for completion, and records the result. Each stream is retained up to 8 MiB by default. Bytes beyond the limit are still drained from the pipe, preventing a full pipe from blocking the child, but are not stored in memory. The result and JSON report expose total observed byte counts and per-stream truncation flags.
 
-The current capture implementation buffers output in memory until the process exits. Streaming and bounded output storage are future work.
+The capture limit can be adjusted by library callers through `ProcessSpec::max_capture_bytes_per_stream`. The CLI currently uses the safe default.
 
 ## Build
 

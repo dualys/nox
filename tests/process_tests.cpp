@@ -33,6 +33,17 @@ int main() {
         const auto captured = nox::Process::run(output);
         require(captured.standard_output == "hello-noX", "stdout should be captured");
         require(captured.standard_error.empty(), "stderr should be empty");
+        require(captured.standard_output_bytes == 9, "stdout byte count should be recorded");
+        require(!captured.standard_output_truncated, "small stdout should not be truncated");
+
+        nox::ProcessSpec limited_output;
+        limited_output.executable = "/usr/bin/printf";
+        limited_output.arguments = {"abcdefghij"};
+        limited_output.max_capture_bytes_per_stream = 4;
+        const auto limited = nox::Process::run(limited_output);
+        require(limited.standard_output == "abcd", "stdout should respect the capture limit");
+        require(limited.standard_output_bytes == 10, "total stdout bytes should still be counted");
+        require(limited.standard_output_truncated, "stdout truncation should be reported");
 
         nox::ProcessSpec error_output;
         error_output.executable = "/bin/sh";

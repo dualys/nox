@@ -1,6 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -13,6 +15,7 @@ struct ProcessSpec {
     std::string executable;
     std::vector<std::string> arguments;
     std::optional<std::string> working_directory;
+    std::size_t max_capture_bytes_per_stream{8U * 1024U * 1024U};
 };
 
 enum class ProcessTermination { exited, signaled };
@@ -25,6 +28,10 @@ struct ProcessResult {
     std::chrono::steady_clock::duration elapsed{};
     std::string standard_output;
     std::string standard_error;
+    std::uint64_t standard_output_bytes{0};
+    std::uint64_t standard_error_bytes{0};
+    bool standard_output_truncated{false};
+    bool standard_error_truncated{false};
 };
 
 class ProcessError : public std::runtime_error {
