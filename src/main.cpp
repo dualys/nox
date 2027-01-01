@@ -1,5 +1,6 @@
 #include "nox/process.hpp"
 
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
@@ -125,6 +126,56 @@ bool write_report(const std::string& path, const nox::ProcessSpec& spec,
          << "}\n";
     return static_cast<bool>(file);
 }
+
+const char* error_name(int code) {
+    switch (code) {
+    case ENOENT: return "ENOENT";
+    case EACCES: return "EACCES";
+    case ENOTDIR: return "ENOTDIR";
+    case E2BIG: return "E2BIG";
+    case ENOMEM: return "ENOMEM";
+    case ENOEXEC: return "ENOEXEC";
+    case EINVAL: return "EINVAL";
+    default: return "UNKNOWN";
+    }
+}
+
+bool write_error_report(const std::string& path, const nox::ProcessSpec& spec,
+                        const nox::ProcessError& error, const std::string& started_at) {
+    std::ofstream file(path, std::ios::binary);
+    if (!file) return false;
+
+    file << "{\n"
+         << "  \"tool\": \"NOX\",\n"
+         << "  \"schema_version\": 1,\n"
+         << "  \"operation\": \"run\",\n"
+         << "  \"started_at\": " << json_string(started_at) << ",\n"
+         << "  \"platform\": " << json_string(platform_name()) << ",\n"
+         << "  \"architecture\": " << json_string(architecture_name()) << ",\n"
+         << "  \"command\": " << json_string(spec.executable) << ",\n"
+         << "  \"arguments\": [";
+    for (std::size_t i = 0; i < spec.arguments.size(); ++i) {
+        if (i != 0) file << ", ";
+        file << json_string(spec.arguments[i]);
+    }
+    file << "],\n"
+         << "  \"process_id\": null,\n"
+         << "  \"status\": \"error\",\n"
+         << "  \"termination\": \"not_started\",\n"
+         << "  \"exit_code\": null,\n"
+         << "  \"signal_number\": null,\n"
+         << "  \"duration_ms\": 0,\n"
+         << "  \"stdout\": \"\",\n"
+         << "  \"stderr\": \"\",\n"
+         << "  \"error\": {\n"
+         << "    \"stage\": " << json_string(error.stage().empty() ? "process" : error.stage()) << ",\n"
+         << "    \"code\": " << error.error_code() << ",\n"
+         << "    \"code_name\": " << json_string(error_name(error.error_code())) << ",\n"
+         << "    \"message\": " << json_string(error.what()) << "\n"
+         << "  }\n"
+         << "}\n";
+    return static_cast<bool>(file);
+}
 }
 
 int main(int argc, char* argv[]) {
@@ -157,8 +208,8 @@ int main(int argc, char* argv[]) {
     spec.executable = argv[separator + 1];
     for (int i = separator + 2; i < argc; ++i) spec.arguments.emplace_back(argv[i]);
 
+    const std::string started_at = utc_now();
     try {
-        const std::string started_at = utc_now();
         const auto result = nox::Process::run(spec);
         std::cout << result.standard_output;
         std::cerr << result.standard_error;
@@ -180,6 +231,16 @@ int main(int argc, char* argv[]) {
             std::cerr << "NOX: report written to " << report_path << '\n';
         }
         return exit_status;
+    } catch (const nox::ProcessError& error) {
+        std::cerr << "nox: " << error.what() << '\n';
+        if (!report_path.empty()) {
+            if (!write_error_report(report_path, spec, error, started_at)) {
+                std::cerr << "nox: cannot write error report: " << report_path << '\n';
+            } else {
+                std::cerr << "NOX: error report written to " << report_path << '\n';
+            }
+        }
+        return EXIT_FAILURE;
     } catch (const std::exception& error) {
         std::cerr << "nox: " << error.what() << '\n';
         return EXIT_FAILURE;

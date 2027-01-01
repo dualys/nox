@@ -111,7 +111,7 @@ ProcessResult Process::run(const ProcessSpec& spec) {
     close_fd(err_pipe[1]);
     if (error != 0) {
         cleanup_pipes();
-        check_error(error, "posix_spawnp");
+        throw ProcessError(std::string("posix_spawnp: ") + std::strerror(error), "spawn", error);
     }
 
     // Nonblocking reads let poll drain stdout and stderr without deadlocking

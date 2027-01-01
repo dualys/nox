@@ -1,5 +1,6 @@
 #include "nox/process.hpp"
 
+#include <cerrno>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -45,6 +46,18 @@ int main() {
         try { (void)nox::Process::run(invalid); }
         catch (const nox::ProcessError&) { rejected = true; }
         require(rejected, "empty executable should be rejected");
+
+        nox::ProcessSpec missing;
+        missing.executable = "/definitely/not/a/real/nox-test-program";
+        bool missing_rejected = false;
+        try {
+            (void)nox::Process::run(missing);
+        } catch (const nox::ProcessError& error) {
+            missing_rejected = true;
+            require(error.stage() == "spawn", "missing executable should identify the spawn stage");
+            require(error.error_code() == ENOENT, "missing executable should preserve ENOENT");
+        }
+        require(missing_rejected, "missing executable should be rejected");
 
         std::cout << "All NOX process tests passed.\n";
         return EXIT_SUCCESS;
