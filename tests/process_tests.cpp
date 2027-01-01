@@ -353,7 +353,7 @@ void test_wait_error_context() {
     struct sigaction ignored{};
     struct sigaction previous{};
     ignored.sa_handler = SIG_IGN;
-    ::sigemptyset(&ignored.sa_mask);
+    sigemptyset(&ignored.sa_mask);
     require(::sigaction(SIGCHLD, &ignored, &previous) == 0, "could not set SIGCHLD disposition");
     bool rejected = false;
     try {

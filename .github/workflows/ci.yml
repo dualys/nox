@@ -96,11 +96,11 @@ jobs:
       - name: Build and test in DragonFly BSD
         uses: vmactions/dragonflybsd-vm@v1
         with:
-          prepare: pkg install -y cmake
+          prepare: pkg install -y cmake gcc12
           run: |
             uname -a
             cmake --version
-            c++ --version
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+            /usr/local/bin/g++12 --version
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=/usr/local/bin/g++12
             cmake --build build --parallel 2
             ctest --test-dir build --output-on-failure
