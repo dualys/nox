@@ -26,22 +26,28 @@ Requirements: CMake 3.20+, a C++20 compiler, and a POSIX platform.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
+cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
+
+GCC and Clang builds enable `-Wall`, `-Wextra`, and `-Wpedantic` without treating warnings as errors. Tests use a small helper executable built with the project; they do not require network access or external test frameworks.
+
+## CI coverage
+
+GitHub Actions runs the build and CTest suite on hosted Ubuntu and macOS runners. FreeBSD is covered by a separate FreeBSD 15 virtual machine using `vmactions/freebsd-vm`, not by a native GitHub-hosted FreeBSD runner. Other BSD variants are not currently covered. A platform is validated for a change only when its corresponding CI job completes successfully; a local run validates only the system on which it was executed.
 
 ## Usage
 
 Run a command directly:
 
 ```sh
-./build/nox run -- /usr/bin/uname -a
+./build/nox run -- uname -a
 ```
 
 Write an execution report:
 
 ```sh
-./build/nox run --report reports/build.json -- /usr/bin/cmake --build build
+./build/nox run --report reports/build.json -- cmake --build build
 ```
 
 The command after `--` is executed directly. No shell expansion, pipes, redirections, or command chaining are performed. The child process inherits stdin; stdout and stderr are captured and replayed to the terminal when it finishes.

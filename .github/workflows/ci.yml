@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  build:
+  unix:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -17,9 +17,36 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Verify toolchain
+        run: |
+          cmake --version
+          c++ --version
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
       - name: Build
         run: cmake --build build --parallel 2
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Show test results after failure
+        if: failure()
+        run: ctest --test-dir build --output-on-failure || true
+
+  freebsd:
+    name: Build and test (FreeBSD VM)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build and test in FreeBSD 15
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15"
+          usesh: true
+          prepare: pkg install -y cmake ninja
+          run: |
+            freebsd-version
+            cmake --version
+            c++ --version
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+            cmake --build build --parallel 2
+            ctest --test-dir build --output-on-failure
