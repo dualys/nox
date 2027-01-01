@@ -10,7 +10,8 @@ enum class ProcessFailurePoint {
     file_actions_adddup2,
     spawn,
     fcntl,
-    read
+    read,
+    waitpid
 };
 
 #if defined(NOX_ENABLE_PROCESS_TEST_HOOKS)
