@@ -1,5 +1,7 @@
 # NOX
 
+[![CI](https://github.com/dualys/nox/actions/workflows/ci.yml/badge.svg)](https://github.com/dualys/nox/actions/workflows/ci.yml)
+
 **NOX** is a native process execution and orchestration engine for Unix-like systems.
 
 The initial target is a small, reliable C++20 foundation for Linux and BSD systems.
