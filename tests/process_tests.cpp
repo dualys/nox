@@ -1,0 +1,39 @@
+#include "nox/process.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+}
+
+int main() {
+    try {
+        nox::ProcessSpec good;
+        good.executable = "/usr/bin/true";
+        const auto success = nox::Process::run(good);
+        require(success.termination == nox::ProcessTermination::exited, "true should exit normally");
+        require(success.exit_code == 0, "true should return 0");
+        require(success.process_id > 0, "PID should be positive");
+
+        nox::ProcessSpec bad_exit;
+        bad_exit.executable = "/usr/bin/false";
+        const auto failure = nox::Process::run(bad_exit);
+        require(failure.termination == nox::ProcessTermination::exited, "false should exit normally");
+        require(failure.exit_code == 1, "false should return 1");
+
+        bool rejected = false;
+        try { nox::ProcessSpec invalid; (void)nox::Process::run(invalid); }
+        catch (const nox::ProcessError&) { rejected = true; }
+        require(rejected, "empty executable should be rejected");
+
+        std::cout << "All NOX process tests passed.\n";
+        return EXIT_SUCCESS;
+    } catch (const std::exception& error) {
+        std::cerr << "Test failure: " << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+}
