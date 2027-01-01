@@ -100,6 +100,10 @@ void test_execution_and_exit_status() {
     require(failure.termination == nox::ProcessTermination::exited, "nonzero exit should be normal");
     require(failure.exit_code == 23, "nonzero status should be preserved");
 
+    const auto exit_127 = nox::Process::run(helper({"exit", "127"}));
+    require(exit_127.termination == nox::ProcessTermination::exited && exit_127.exit_code == 127,
+            "exit 127 should be preserved as a normal exit");
+
     const auto signaled = nox::Process::run(helper({"signal", std::to_string(SIGTERM)}));
     require(signaled.termination == nox::ProcessTermination::signaled, "signal termination should be reported");
     require(signaled.signal_number == SIGTERM, "terminating signal should be preserved");
@@ -119,6 +123,11 @@ void test_executable_errors_and_path_lookup() {
     nox::ProcessSpec missing;
     missing.executable = (std::filesystem::temp_directory_path() /
         ("nox-missing-executable-" + std::to_string(::getpid()))).string();
+#if defined(__OpenBSD__)
+    const auto missing_result = nox::Process::run(missing);
+    require(missing_result.termination == nox::ProcessTermination::exited &&
+            missing_result.exit_code == 127, "missing executable should exit 127 on OpenBSD");
+#else
     bool missing_rejected = false;
     try {
         (void)nox::Process::run(missing);
@@ -128,9 +137,15 @@ void test_executable_errors_and_path_lookup() {
         require(error.error_code() == ENOENT, "missing executable should preserve ENOENT");
     }
     require(missing_rejected, "missing executable should be rejected");
+#endif
 
     nox::ProcessSpec invalid_path;
     invalid_path.executable = std::filesystem::path(helper_path).parent_path().string();
+#if defined(__OpenBSD__)
+    const auto invalid_result = nox::Process::run(invalid_path);
+    require(invalid_result.termination == nox::ProcessTermination::exited &&
+            invalid_result.exit_code == 127, "directory path should exit 127 on OpenBSD");
+#else
     bool invalid_rejected = false;
     try {
         (void)nox::Process::run(invalid_path);
@@ -140,6 +155,7 @@ void test_executable_errors_and_path_lookup() {
         require(error.error_code() != 0, "invalid executable path should preserve an error code");
     }
     require(invalid_rejected, "directory path should not be executable");
+#endif
 
     PathOverride path(std::filesystem::path(helper_path).parent_path().string());
     nox::ProcessSpec from_path;

@@ -18,6 +18,8 @@ The initial target is a small, reliable C++20 foundation for Linux and BSD syste
 
 NOX launches one process with `posix_spawnp`, captures stdout and stderr concurrently, waits for completion, and records the result. Each stream is retained up to 8 MiB by default. Bytes beyond the limit are still drained from the pipe, preventing a full pipe from blocking the child, but are not stored in memory. The result and JSON report expose total observed byte counts and per-stream truncation flags.
 
+On OpenBSD, `posix_spawnp` reports errors after creating the child (including an executable not found) as exit status 127, not as a launch error. This cannot be distinguished from a program that itself exits 127.
+
 The capture limit can be adjusted by library callers through `ProcessSpec::max_capture_bytes_per_stream`. The CLI currently uses the safe default.
 
 ## Build
