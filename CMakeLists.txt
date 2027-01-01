@@ -9,9 +9,9 @@ target_include_directories(nox_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOU
 target_compile_features(nox_core PUBLIC cxx_std_20)
 
 function(nox_enable_warnings target)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    endif ()
 endfunction()
 
 nox_enable_warnings(nox_core)
@@ -20,7 +20,7 @@ add_executable(nox src/main.cpp)
 target_link_libraries(nox PRIVATE nox_core)
 nox_enable_warnings(nox)
 
-if(BUILD_TESTING)
+if (BUILD_TESTING)
     add_executable(nox_process_helper tests/process_helper.cpp)
     target_compile_features(nox_process_helper PRIVATE cxx_std_20)
     nox_enable_warnings(nox_process_helper)
@@ -33,14 +33,16 @@ if(BUILD_TESTING)
 
     add_executable(nox_process_tests tests/process_tests.cpp)
     target_link_libraries(nox_process_tests PRIVATE nox_core_test)
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
         target_link_libraries(nox_process_tests PRIVATE stdc++fs)
-    endif()
+    endif ()
     target_compile_definitions(nox_process_tests PRIVATE
-        NOX_ENABLE_PROCESS_TEST_HOOKS
-        NOX_TEST_HELPER_PATH=\"$<TARGET_FILE:nox_process_helper>\")
+            NOX_ENABLE_PROCESS_TEST_HOOKS
+            NOX_TEST_HELPER_PATH=\"$<TARGET_FILE:nox_process_helper>\")
     add_dependencies(nox_process_tests nox_process_helper)
     nox_enable_warnings(nox_process_tests)
     add_test(NAME nox_process_tests COMMAND nox_process_tests)
     set_tests_properties(nox_process_tests PROPERTIES TIMEOUT 60)
-endif()
+endif ()
+
+install(TARGETS nox DESTINATION bin)
