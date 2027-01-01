@@ -88,15 +88,6 @@ std::string utc_now() {
     return buffer;
 }
 
-void write_arguments(std::ofstream& file, const nox::ProcessSpec& spec) {
-    file << '"';
-    (void)file;
-    for (std::size_t i = 0; i < spec.arguments.size(); ++i) {
-        if (i != 0) file << ", ";
-        file << json_string(spec.arguments[i]);
-    }
-}
-
 bool write_report(const std::string& path, const nox::ProcessSpec& spec,
                   const nox::ProcessResult& result, const std::string& started_at) {
     std::ofstream file(path, std::ios::binary);
