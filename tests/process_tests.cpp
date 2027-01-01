@@ -32,6 +32,7 @@ nox::ProcessSpec helper(std::initializer_list<std::string> arguments = {}) {
 
 void run_case(const char* name, const std::function<void()>& test) {
     try {
+        std::cout << "[RUN] " << name << std::endl;
         test();
         std::cout << "[PASS] " << name << '\n';
     } catch (const std::exception& error) {
