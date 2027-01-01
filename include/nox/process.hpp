@@ -22,6 +22,8 @@ struct ProcessResult {
     int exit_code{-1};
     int signal_number{0};
     std::chrono::steady_clock::duration elapsed{};
+    std::string standard_output;
+    std::string standard_error;
 };
 
 class ProcessError : public std::runtime_error {
