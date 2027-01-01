@@ -257,7 +257,16 @@ ProcessResult Process::run(const ProcessSpec& spec) {
 
     int status = 0;
     for (;;) {
-        const pid_t waited = ::waitpid(pid, &status, 0);
+        const int injected = injected_error(detail::ProcessFailurePoint::waitpid);
+        pid_t waited;
+        if (injected != 0) {
+            int ignored = 0;
+            while (::waitpid(pid, &ignored, 0) == -1 && errno == EINTR) {}
+            errno = injected;
+            waited = -1;
+        } else {
+            waited = ::waitpid(pid, &status, 0);
+        }
         if (waited == pid) break;
         if (waited == -1 && errno == EINTR) continue;
         if (waited == -1) throw_error(errno, "waitpid");

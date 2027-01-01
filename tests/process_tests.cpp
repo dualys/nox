@@ -351,22 +351,7 @@ void test_error_context_and_partial_pipe_cleanup() {
 }
 
 void test_wait_error_context() {
-    struct sigaction ignored{};
-    struct sigaction previous{};
-    ignored.sa_handler = SIG_IGN;
-    sigemptyset(&ignored.sa_mask);
-    require(::sigaction(SIGCHLD, &ignored, &previous) == 0, "could not set SIGCHLD disposition");
-    bool rejected = false;
-    try {
-        (void)nox::Process::run(helper({"exit", "0"}));
-    } catch (const nox::ProcessError& error) {
-        rejected = true;
-        require(error.stage() == "waitpid", "wait failure should identify waitpid stage");
-        require(error.error_code() == ECHILD, "wait failure should preserve ECHILD");
-    }
-    const int restore_result = ::sigaction(SIGCHLD, &previous, nullptr);
-    require(restore_result == 0, "could not restore SIGCHLD disposition");
-    require(rejected, "auto-reaped child should produce a reported wait error");
+    expect_injected_error(nox::detail::ProcessFailurePoint::waitpid, 1, EIO, "waitpid");
 }
 }
 
